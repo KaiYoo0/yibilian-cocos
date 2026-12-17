@@ -1,0 +1,12 @@
+{
+  "__version__": "1.0.6",
+  "general": {
+    "designResolution": {
+      "width": 375,
+      "height": 667,
+      "fitWidth": true,
+      "fitHeight": false
+    },
+    "startScene": "30cb4195-2f14-4765-8e78-e0fc1c62d999"
+  }
+}

@@ -1,0 +1,9 @@
+library/
+temp/
+local/
+build/
+profiles/v2/packages/builder.json
+*.log
+.DS_Store
+Thumbs.db
+node_modules/
