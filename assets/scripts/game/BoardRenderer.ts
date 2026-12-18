@@ -14,7 +14,6 @@ import {
 import { RULESET } from '../config/ruleset';
 import { cellKey, posEquals } from '../core/geometry';
 import type { BoardSnapshot, CellPos } from '../core/types';
-import { getSettings } from '../platform';
 import { resolveCellRadius, THEME } from '../theme/tokens';
 import {
   buildCellCenters,
@@ -51,6 +50,10 @@ function parseRgba(input: string, fallbackAlpha = 255): Color {
   const a =
     m[4] !== undefined ? Math.round(Number(m[4]) * 255) : fallbackAlpha;
   return new Color(Number(m[1]), Number(m[2]), Number(m[3]), a);
+}
+
+function withAlpha(c: Color, alpha01: number): Color {
+  return new Color(c.r, c.g, c.b, Math.round(Math.min(1, Math.max(0, alpha01)) * 255));
 }
 
 export interface BoardGridSize {
@@ -107,13 +110,8 @@ export class BoardRenderer extends Component {
     const token = this._clearanceToken;
     this._clearanceActive = true;
 
-    const effects = getSettings().effects;
     const now = Date.now();
     const n = this._snapshot.path.length;
-    if (!effects) {
-      this._finishClearance(token);
-      return;
-    }
 
     const flowMs = Math.max(
       THEME.motion.clearanceMs,
@@ -290,7 +288,7 @@ export class BoardRenderer extends Component {
     g.fillColor = parseHex(THEME.background);
     g.rect(-this._viewW / 2, -this._viewH / 2, this._viewW, this._viewH);
     g.fill();
-    if (THEME.atmosphere.gridEnabled && getSettings().effects) {
+    if (THEME.atmosphere.gridEnabled) {
       const gs = THEME.atmosphere.gridSize;
       g.strokeColor = parseRgba(THEME.color.gridLine);
       g.lineWidth = 1;
@@ -316,7 +314,6 @@ export class BoardRenderer extends Component {
     const endpoint = path[path.length - 1];
     const visited = new Set(path.map(cellKey));
     const baseRadius = resolveCellRadius(cellSize);
-    const effects = getSettings().effects;
     const now = Date.now();
 
     for (const cell of this._snapshot.cells) {
@@ -330,7 +327,7 @@ export class BoardRenderer extends Component {
       const { scale: animScale, glow } = this._clearGlow(key, now);
 
       let endScale = isCurrent ? THEME.board.endpointScale : 1;
-      if (isCurrent && effects && !this._pathFlow) {
+      if (isCurrent && !this._pathFlow) {
         const period = THEME.motion.pulsePeriodMs;
         const amp = this._endpointPulse
           ? THEME.motion.breathAmplitude * 2.2
@@ -426,7 +423,7 @@ export class BoardRenderer extends Component {
     }
 
     // 日常不画连接线；仅过关演出沿路径扫光
-    this._paintPathFlow(g, path, cellSize, effects, now);
+    this._paintPathFlow(g, path, cellSize, now);
   }
 
   private _clearGlow(
@@ -440,17 +437,16 @@ export class BoardRenderer extends Component {
       const t = (now - a.start) / a.duration;
       if (t < 0 || t > 1) continue;
       glow = Math.sin(t * Math.PI) * THEME.motion.clearanceGlowPeak;
-      scale = 1 + 0.06 * glow;
+      scale = 1 + 0.12 * glow;
     }
     return { scale, glow };
   }
 
-  /** 过关时沿格子中心从起点扫到终点 */
+  /** 过关时沿格子中心从起点扫到终点（多层半透明描边模拟光晕，避免实体线感） */
   private _paintPathFlow(
     g: Graphics,
     path: readonly CellPos[],
     cellSize: number,
-    decor: boolean,
     now: number,
   ): void {
     if (!this._pathFlow || path.length < 2) return;
@@ -460,8 +456,10 @@ export class BoardRenderer extends Component {
       Math.max(0, (now - this._pathFlow.start) / this._pathFlow.duration),
     );
     const lw = cellSize * THEME.board.pathWidthRatio;
+    const warm = parseRgba(THEME.path.clearanceGlow);
+    const hot = parseRgba(THEME.path.clearanceGlowStrong);
+    const core = parseHex(THEME.path.clearance);
 
-    // 对齐 H5 canvas：两端圆角封闭 + 折角圆滑
     g.lineCap = Graphics.LineCap.ROUND;
     g.lineJoin = Graphics.LineJoin.ROUND;
 
@@ -494,18 +492,37 @@ export class BoardRenderer extends Component {
       if (started) g.stroke();
     };
 
-    if (decor) {
-      strokeUpTo(flowT, parseRgba(THEME.path.clearanceGlow), lw * 1.55);
+    // 外 → 内：宽且淡 → 窄且亮，叠出柔和光晕（无深色描边实体线）
+    const haloLayers: Array<{ mul: number; alpha: number; tint: Color }> = [
+      { mul: 4.6, alpha: 0.05, tint: warm },
+      { mul: 3.4, alpha: 0.08, tint: warm },
+      { mul: 2.5, alpha: 0.12, tint: warm },
+      { mul: 1.8, alpha: 0.2, tint: hot },
+      { mul: 1.2, alpha: 0.32, tint: hot },
+    ];
+    for (const layer of haloLayers) {
+      strokeUpTo(flowT, withAlpha(layer.tint, layer.alpha), lw * layer.mul);
     }
-    strokeUpTo(
-      flowT,
-      parseRgba(THEME.path.clearanceOutline),
-      lw + Math.max(1.5, cellSize * 0.04),
-    );
-    strokeUpTo(flowT, parseHex(THEME.path.clearance), lw);
+    // 极细高亮芯，保留方向感但不像实体线
+    strokeUpTo(flowT, withAlpha(core, 0.55), Math.max(1.2, lw * 0.35));
 
-    // 流光头
-    if (decor && flowT < 1) {
+    // 路径节点软光斑，增强弥散感
+    const revealed = Math.max(1, Math.floor((path.length - 1) * flowT));
+    for (let i = 0; i <= revealed; i += 1) {
+      const c = this._centers.get(cellKey(path[i]));
+      if (!c) continue;
+      const local = this._toLocal(c);
+      const fade = 0.35 + 0.65 * (i / Math.max(1, revealed));
+      g.fillColor = withAlpha(warm, 0.08 * fade);
+      g.circle(local.x, local.y, lw * 1.8);
+      g.fill();
+      g.fillColor = withAlpha(hot, 0.14 * fade);
+      g.circle(local.x, local.y, lw * 0.85);
+      g.fill();
+    }
+
+    // 流光头：多层同心柔光
+    if (flowT < 1) {
       const headIdx = (path.length - 1) * flowT;
       const i0 = Math.floor(headIdx);
       const i1 = Math.min(path.length - 1, i0 + 1);
@@ -515,13 +532,20 @@ export class BoardRenderer extends Component {
         const t = headIdx - i0;
         const la = this._toLocal(a);
         const lb = this._toLocal(b);
-        g.fillColor = parseRgba(THEME.path.clearanceGlowStrong);
-        g.circle(
-          la.x + (lb.x - la.x) * t,
-          la.y + (lb.y - la.y) * t,
-          lw * 0.9,
-        );
-        g.fill();
+        const hx = la.x + (lb.x - la.x) * t;
+        const hy = la.y + (lb.y - la.y) * t;
+        const blooms: Array<{ r: number; alpha: number; tint: Color }> = [
+          { r: lw * 3.2, alpha: 0.08, tint: warm },
+          { r: lw * 2.2, alpha: 0.14, tint: warm },
+          { r: lw * 1.4, alpha: 0.28, tint: hot },
+          { r: lw * 0.7, alpha: 0.55, tint: hot },
+          { r: lw * 0.28, alpha: 0.9, tint: core },
+        ];
+        for (const bloom of blooms) {
+          g.fillColor = withAlpha(bloom.tint, bloom.alpha);
+          g.circle(hx, hy, bloom.r);
+          g.fill();
+        }
       }
     }
   }

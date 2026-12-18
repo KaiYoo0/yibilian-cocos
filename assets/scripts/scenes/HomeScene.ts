@@ -314,7 +314,7 @@ export class HomeScene extends Component {
     paintRect(mapBtn, THEME.color.card, 17);
     mapBtn.setPosition(0, cont.position.y - contH / 2 - 12 - mapH / 2, 0);
     root.addChild(mapBtn);
-    const mapLabel = makeLabel('Label', '选择关卡　›', {
+    const mapLabel = makeLabel('Label', '选择关卡', {
       size: 16,
       width: colW,
       height: mapH,
@@ -364,17 +364,15 @@ export class HomeScene extends Component {
 
   private buildSettingTiles(root: Node, colW: number, centerY: number): void {
     const gap = 9;
-    const tileW = (colW - gap * 3) / 4;
+    const tileW = (colW - gap) / 2;
     const tileH = 76;
     const keys: Array<{
-      key: 'sfx' | 'vibrate' | 'effects' | 'theme';
+      key: 'sfx' | 'vibrate';
       label: string;
       icon: IconId;
     }> = [
       { key: 'sfx', label: '音效', icon: 'sfx' },
       { key: 'vibrate', label: '震动', icon: 'vibrate' },
-      { key: 'effects', label: '特效', icon: 'effects' },
-      { key: 'theme', label: '主题', icon: 'theme' },
     ];
 
     keys.forEach((item, i) => {
@@ -384,10 +382,7 @@ export class HomeScene extends Component {
       tile.setPosition(x, centerY, 0);
       root.addChild(tile);
 
-      const on =
-        item.key === 'theme'
-          ? true
-          : getSaveStore().data.settings[item.key] !== false;
+      const on = getSaveStore().data.settings[item.key] !== false;
       const iconColor = on ? THEME.color.bright : '#8c96a6';
       const icon = makeIcon('Icon', item.icon, 23, iconColor);
       icon.setPosition(0, 16, 0);
@@ -401,16 +396,12 @@ export class HomeScene extends Component {
       label.setPosition(0, -6, 0);
       tile.addChild(label);
 
-      const status = makeLabel(
-        'Status',
-        item.key === 'theme' ? '设置' : on ? '开启' : '关闭',
-        {
-          size: 10,
-          color: on ? THEME.color.success : '#929cac',
-          width: tileW,
-          height: 16,
-        },
-      );
+      const status = makeLabel('Status', on ? '开启' : '关闭', {
+        size: 10,
+        color: on ? THEME.color.success : '#929cac',
+        width: tileW,
+        height: 16,
+      });
       status.setPosition(0, -24, 0);
       tile.addChild(status);
 
@@ -419,10 +410,6 @@ export class HomeScene extends Component {
       btn.zoomScale = THEME.hud.pressScale;
       tile.on(Button.EventType.CLICK, () => {
         getPlatform().audio.play('click');
-        if (item.key === 'theme') {
-          console.log('[调试] 主题设置即将开放');
-          return;
-        }
         const cur = getSaveStore().data.settings[item.key] !== false;
         getSaveStore().setSettings({ [item.key]: !cur });
         const next = !cur;

@@ -137,7 +137,7 @@ export function createWechatPlatform(): UnifiedPlatform {
 
     vibrateShort() {
       try {
-        getWx()?.vibrateShort?.({ type: 'light' });
+        getWx()?.vibrateShort?.({ type: 'heavy' });
       } catch {
         // silent
       }

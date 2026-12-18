@@ -1,7 +1,7 @@
 /**
  * 简易音效管理器：play(name) / stopAll。
  * Cocos 3.8 优先走 audioEngine（若引擎导出），否则 AudioSource.playOneShot；
- * 加载失败静默降级，不阻断游戏。
+ * 带 pitch 时用临时 AudioSource（可叠音升调）；加载失败静默降级。
  */
 import {
   AudioClip,
@@ -13,6 +13,13 @@ import {
 } from 'cc';
 import { getSettings } from '../platform/settingsBridge';
 import { ResourceLoader } from '../resources/ResourceLoader';
+
+export type PlayOptions = {
+  /** 相对音高，1 = 原速；充能扫光会升调 */
+  pitch?: number;
+  /** 0~1 */
+  volume?: number;
+};
 
 type EngineApi = {
   playEffect?: (clip: AudioClip, loop?: boolean) => number;
@@ -47,6 +54,7 @@ class AudioManagerImpl {
   private _engine = resolveAudioEngine();
   private _ready = false;
   private _ids: number[] = [];
+  private _pitched: Node[] = [];
 
   async init(): Promise<void> {
     if (this._ready) return;
@@ -77,30 +85,64 @@ class AudioManagerImpl {
   }
 
   /** 按资源名播放（click / cell / hint …）；失败静默 */
-  play(name: string): void {
+  play(name: string, opts?: PlayOptions): void {
     try {
       if (!getSettings().sfx) return;
       const clip = ResourceLoader.getAudio(name);
       if (!clip) return;
 
+      const pitch = opts?.pitch ?? 1;
+      const volume = opts?.volume ?? 1;
       this._ensureSource();
+
+      // 变调必须走独立 AudioSource；engine one-shot 无法按次设 pitch
+      if (pitch !== 1) {
+        this._playPitched(clip, pitch, volume);
+        return;
+      }
+
       const eng = this._engine;
-      if (eng?.playEffect) {
+      if (eng?.playEffect && volume >= 0.999) {
         const id = eng.playEffect(clip, false);
         if (typeof id === 'number') this._ids.push(id);
         return;
       }
       if (eng?.play) {
-        const id = eng.play(clip, false, 1);
+        const id = eng.play(clip, false, volume);
         if (typeof id === 'number') this._ids.push(id);
         return;
       }
       if (this._source) {
-        this._source.playOneShot(clip, 1);
+        this._source.playOneShot(clip, volume);
       }
     } catch (err) {
       console.warn('[音效] 播放失败（已降级）', name, err);
     }
+  }
+
+  private _playPitched(clip: AudioClip, pitch: number, volume: number): void {
+    if (!this._host?.isValid) this._ensureSource();
+    if (!this._host?.isValid) return;
+
+    const node = new Node('SfxPitched');
+    this._host.addChild(node);
+    const src = node.addComponent(AudioSource);
+    src.clip = clip;
+    src.loop = false;
+    src.playOnAwake = false;
+    src.pitch = Math.min(2.5, Math.max(0.4, pitch));
+    src.volume = Math.min(1, Math.max(0, volume));
+    src.play();
+    this._pitched.push(node);
+
+    const dur = Math.max(0.05, (clip.getDuration?.() ?? 0.2) / src.pitch);
+    const kill = () => {
+      const idx = this._pitched.indexOf(node);
+      if (idx >= 0) this._pitched.splice(idx, 1);
+      if (node.isValid) node.destroy();
+    };
+    // 用引擎调度不方便跨组件；短延时销毁即可
+    setTimeout(kill, dur * 1000 + 80);
   }
 
   stopAll(): void {
@@ -113,6 +155,10 @@ class AudioManagerImpl {
       if (this._source) {
         this._source.stop();
       }
+      for (const n of this._pitched) {
+        if (n.isValid) n.destroy();
+      }
+      this._pitched = [];
     } catch {
       // ignore
     }

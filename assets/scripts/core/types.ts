@@ -72,7 +72,7 @@ export interface SaveData {
   settings: {
     sfx: boolean;
     vibrate: boolean;
-    /** 动效/装饰特效；关则走低性能降级（说明书 7.4） */
+    /** 动效开关（存档兼容字段；运行时恒为开启） */
     effects: boolean;
   };
   /** 引导完成标记（非说明书必填，随存档一并持久化） */

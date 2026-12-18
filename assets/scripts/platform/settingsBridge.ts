@@ -1,5 +1,6 @@
 /**
  * 设置桥：适配器读取音效/震动开关。
+ * effects 恒为开启（首页不再提供开关）。
  */
 import type { SaveData } from '../core/types';
 
@@ -12,5 +13,6 @@ export function setSettingsProvider(fn: (() => Settings) | null): void {
 }
 
 export function getSettings(): Settings {
-  return provider?.() ?? { sfx: true, vibrate: true, effects: true };
+  const base = provider?.() ?? { sfx: true, vibrate: true, effects: true };
+  return { ...base, effects: true };
 }

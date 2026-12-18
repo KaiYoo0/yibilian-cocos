@@ -16,9 +16,7 @@ export type IconId =
   | 'star'
   | 'starEmpty'
   | 'sfx'
-  | 'vibrate'
-  | 'effects'
-  | 'theme';
+  | 'vibrate';
 
 function hex(c: string): Color {
   const h = c.replace('#', '');
@@ -176,31 +174,6 @@ function drawIcon(
       strokePoly(g, [M(10, 5), M(10, 19)]);
       strokePoly(g, [M(14, 8), M(14, 16)]);
       strokePoly(g, [M(18, 6), M(18, 18)]);
-      break;
-    }
-    case 'effects': {
-      // 四角星
-      strokePoly(g, [M(12, 3), M(13.5, 9.5), M(20, 10), M(14.5, 13.5), M(16, 20), M(12, 16), M(8, 20), M(9.5, 13.5), M(4, 10), M(10.5, 9.5)], true);
-      const d = M(19, 16);
-      g.circle(d[0], d[1], size * 0.06);
-      g.stroke();
-      break;
-    }
-    case 'theme': {
-      const c = M(12, 12);
-      g.circle(c[0], c[1], size * 0.12);
-      g.stroke();
-      // 外环齿
-      for (let i = 0; i < 8; i += 1) {
-        const a0 = (i / 8) * Math.PI * 2;
-        const a1 = a0 + 0.15;
-        const r0 = size * 0.28;
-        const r1 = size * 0.38;
-        g.moveTo(Math.cos(a0) * r0, Math.sin(a0) * r0);
-        g.lineTo(Math.cos(a0) * r1, Math.sin(a0) * r1);
-        g.stroke();
-        void a1;
-      }
       break;
     }
     default:

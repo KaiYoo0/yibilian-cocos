@@ -149,7 +149,7 @@ export function parseSavePayload(raw: string | null): {
   }
 }
 
-/** 存档损坏时用宽松匹配保留音效/震动/特效开关 */
+/** 存档损坏时用宽松匹配保留音效/震动等开关 */
 function extractSettingsLoose(raw: string): SaveData['settings'] {
   const defaults = createDefaultSave().settings;
   const block = raw.match(/"settings"\s*:\s*\{[^}]*\}/);

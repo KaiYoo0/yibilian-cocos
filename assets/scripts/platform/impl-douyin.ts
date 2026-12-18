@@ -137,7 +137,7 @@ export function createDouyinPlatform(): UnifiedPlatform {
 
     vibrateShort() {
       try {
-        getTt()?.vibrateShort?.({ type: 'light' });
+        getTt()?.vibrateShort?.({ type: 'heavy' });
       } catch {
         // silent
       }
